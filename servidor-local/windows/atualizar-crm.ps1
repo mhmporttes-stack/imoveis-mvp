@@ -1,3 +1,5 @@
+# LEGADO (2026-12-02): use atualizar-sem-parar.ps1 (monta a versao nova ao lado e troca em segundos, com volta automatica).
+# Este script para o site durante todo o build e mira C:\MMCRM\app, que pode nao ser mais a pasta de onde o servico roda. Mantido so como referencia.
 # Atualiza o CRM neste PC com o codigo mais novo do GitHub (substitui o deploy automatico da Vercel).
 # Fica fora do ar durante o build (5 a 10 minutos): prefira a noite. Arquivo SEM acentos de proposito (PowerShell 5.1).
 $ErrorActionPreference = "Stop"

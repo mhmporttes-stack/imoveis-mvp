@@ -3,7 +3,7 @@
 Decisão do dono (2026-11-08): sair da Vercel (cobrança por consumo, fatura em aberto bloqueou o site) e rodar o CRM no mesmo PC do WhatsApp.
 O banco (Supabase) continua na nuvem. O endereço `www.matheusmachadoimoveis.com.br` passa a chegar ao PC por um túnel da Cloudflare (grátis).
 
-Pasta no PC: `C:\MMCRM` (`app` = código, `config` = segredos, `logs`, `ferramentas`).
+Pasta no PC: `C:\MMCRM` (`app` = código da instalação inicial, `releases` = versões montadas pelo atualizar-sem-parar, `scripts`, `config` = segredos, `logs`, `ferramentas`). O serviço roda da pasta indicada por `nssm get MMCRM AppDirectory`.
 
 ## Ordem dos passos
 
@@ -47,10 +47,57 @@ Conferir: `Get-Content C:\MMCRM\logs\watchdog.log -Tail 20` (só escreve quando 
 
 ## Dia a dia
 
-- **Atualizar o CRM** (quando houver mudança nova): `servidor-local/windows/atualizar-crm.ps1` (fica fora do ar durante o build; prefira a noite).
-  Não há mais deploy automático a cada commit.
+- **Atualizar o CRM** (quando houver mudança nova): `atualizar-sem-parar.ps1` — ver "Atualizar sem parar o CRM" abaixo (o site continua no ar durante o build).
+  Não há mais deploy automático a cada commit. O antigo `atualizar-crm.ps1` é **legado** (parava o site no build inteiro e mira `C:\MMCRM\app`): não use.
 - **Log do CRM:** `C:\MMCRM\logs\crm.log`. **Reiniciar:** `Restart-Service MMCRM` (ou `Stop-Process` do processo se travar; o vigia faz isso sozinho).
 - **PC:** não pode dormir nem hibernar na tomada (o instalador desliga). Use no-break e deixe o Windows Update fora do horário de trabalho.
+
+## Atualizar sem parar o CRM (desde 2026-12-02)
+
+O serviço roda de **uma pasta** (`nssm get MMCRM AppDirectory`; hoje `C:\MMCRM\app-next`). A versão nova é montada numa pasta **ao lado**
+(`C:\MMCRM\releases\<sha-curto>`) enquanto o site segue no ar; só a **troca** (parar, apontar para a pasta nova, iniciar) leva segundos.
+Se a verificação depois da troca falhar, o script volta sozinho para a pasta anterior.
+
+**Instalar os scripts (uma vez).** Copie da pasta atual do CRM para `C:\MMCRM\scripts` os 4 arquivos de `servidor-local\windows`:
+`atualizar-sem-parar.ps1`, `voltar-versao-anterior.ps1`, `agendar-atualizacao-automatica.ps1` e `atualizar-lib.ps1` (ficam sempre **juntos**).
+Depois de cada atualização bem-sucedida, o script mantém essas cópias iguais às da versão nova. Copie também o `watchdog-crm.ps1` novo
+para `C:\MMCRM\watchdog-crm.ps1` (ele agora respeita a pausa durante a troca).
+
+**Como atualizar** (PowerShell como administrador; use `$env:MM_NONINTERACTIVE = "1"` se for o Claude Code do PC rodando):
+
+```
+C:\MMCRM\scripts\atualizar-sem-parar.ps1 -DryRun    # 1o teste: monta e testa na porta 3001, NAO troca
+C:\MMCRM\scripts\atualizar-sem-parar.ps1            # atualiza de verdade (nada novo = sai sem fazer nada)
+C:\MMCRM\scripts\atualizar-sem-parar.ps1 -Commit <sha-completo>   # um commit específico
+C:\MMCRM\scripts\atualizar-sem-parar.ps1 -SemTeste  # pula o teste da porta 3001
+```
+
+O que ele faz: confere espaço (mín. 5 GB) e se há outro build; baixa o commit (clone raso) em `releases\<sha>`; copia o `.env.production`
+da pasta atual (sem mostrar); `pnpm install` + `pnpm build` com prioridade baixa; sobe na porta **3001** (só 127.0.0.1) e confere
+`/admin/login`, `/` e os arquivos `/_next/static`; troca; confirma `http://127.0.0.1:3000/admin/login` 200 em até 60 s; senão **volta sozinho**.
+Guarda a pasta anterior e mais uma; apaga as mais velhas (só dentro de `C:\MMCRM\releases`).
+Resultado: `C:\MMCRM\logs\atualizar.log` (histórico), `C:\MMCRM\logs\ultima-atualizacao.json` (resumo) e logs do build em `C:\MMCRM\logs\release-<sha>-*.log`.
+Sai com 0 (ok ou nada novo), 1 (falhou; o site segue na versão de antes) ou 3 (já há outra atualização rodando).
+
+**Como voltar** (a versão anterior fica guardada; leva segundos, sem build):
+
+```
+C:\MMCRM\scripts\voltar-versao-anterior.ps1
+```
+
+**Como agendar** (não vem ligado; o dono decide): todo dia às 05:00, só se houver commit novo no `main`, prioridade baixa, nunca com build em andamento.
+A tarefa roda com a conta de quem a criou **e só com essa conta logada** (o login do GitHub do Git fica nela).
+
+```
+C:\MMCRM\scripts\agendar-atualizacao-automatica.ps1            # liga (-Hora 04:30 muda o horário)
+C:\MMCRM\scripts\agendar-atualizacao-automatica.ps1 -Remover   # desliga
+```
+
+Cuidados:
+- **Não rode o `instalar-crm.ps1` de novo depois de usar este fluxo**: ele aponta o serviço de volta para `C:\MMCRM\app`. A pasta atual é sempre a do `nssm get MMCRM AppDirectory`.
+- Durante a troca os scripts criam `C:\MMCRM\logs\vigia.pausa` (o vigia ignora o CRM por até 15 min). A porta 3001 não é olhada pelo vigia.
+- Trava de execução única: `C:\MMCRM\logs\atualizar.lock` (PID e hora; trava velha, de processo morto ou com mais de 4 h, é limpa sozinha).
+- A pasta anterior para voltar fica registrada em `C:\MMCRM\releases\estado.json`.
 
 ## O que muda no código
 
