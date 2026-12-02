@@ -16,7 +16,7 @@ import styles from "./DailyMessageExperience.module.css";
 const playfairDisplay = Playfair_Display({ subsets: ["latin"], preload: false, weight: ["500", "600", "700"], display: "swap", variable: "--font-daily-message" });
 const cormorantGaramond = Cormorant_Garamond({ subsets: ["latin"], preload: false, weight: ["500", "600", "700"], display: "swap", variable: "--font-daily-message" });
 const libreBaskerville = Libre_Baskerville({ subsets: ["latin"], preload: false, weight: ["400", "700"], display: "swap", variable: "--font-daily-message" });
-const lora = Lora({ subsets: ["latin"], preload: false, weight: ["500", "600", "700"], display: "swap", variable: "--font-daily-message" });
+const lora = Lora({ subsets: ["latin"], preload: false, display: "swap", variable: "--font-daily-message" });
 const cinzel = Cinzel({ subsets: ["latin"], preload: false, weight: ["500", "600", "700"], display: "swap", variable: "--font-daily-message" });
 
 const FONT_CLASS = {
