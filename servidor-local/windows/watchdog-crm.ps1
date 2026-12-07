@@ -7,8 +7,14 @@ $State = "C:\MMCRM\logs\watchdog.state"
 $Log = "C:\MMCRM\logs\watchdog.log"
 $ServiceName = "MMCRM"
 $MaxFails = 3
+$PauseFile = "C:\MMCRM\logs\vigia.pausa"
 function Write-Log($msg) { Add-Content -Path $Log -Value ("{0} {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $msg) }
 try {
+  # Troca de versao em andamento (atualizar-sem-parar.ps1 / voltar-versao-anterior.ps1 criam este arquivo): nao mexe no servico.
+  # Vale por 15 min, para uma pausa esquecida nunca desligar o vigia para sempre.
+  if (Test-Path $PauseFile) {
+    if (((Get-Date) - (Get-Item $PauseFile).LastWriteTime).TotalMinutes -lt 15) { Set-Content -Path $State -Value 0; exit 0 }
+  }
   $ok = $false
   try {
     $r = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 20

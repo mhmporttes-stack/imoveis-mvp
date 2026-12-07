@@ -95,3 +95,12 @@ test("IP do cliente atrás do túnel da Cloudflare: cf-connecting-ip vale mais q
   assert.equal(clientIpFromHeaders({ "x-forwarded-for": "191.242.53.155, 10.0.0.1" }), "191.242.53.155");
   assert.equal(clientIpFromHeaders({ "x-real-ip": "191.242.53.155" }), "191.242.53.155");
 });
+
+test("serverNetworksToAdd: cadastra só a rede do servidor que ainda não existe (IPv4 exato, IPv6 /64)", async () => {
+  const { serverNetworksToAdd } = await import("../lib/office-presence-core.mjs");
+  const networks = [{ ip: "179.130.124.21", key: "179.130.124.21" }, { ip: "2804:7f0:7501:2301::", key: "2804:7f0:7501:2301::/64" }];
+  const add = serverNetworksToAdd(["179.130.124.21", "2804:7f0:7501:8186:19a1:2135:3bb4:dd73", "2804:7f0:7501:8186:aaaa::1", "", "lixo"], networks);
+  assert.equal(add.length, 1);
+  assert.equal(add[0].key, "2804:7f0:7501:8186::/64");
+  assert.deepEqual(serverNetworksToAdd(["179.130.124.21"], networks), []);
+});
