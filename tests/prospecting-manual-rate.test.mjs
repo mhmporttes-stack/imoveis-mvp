@@ -28,3 +28,12 @@ test("entradas inválidas são ignoradas e a mensagem cita o tempo", () => {
   assert.equal(manualProspectingWaitSeconds([null, "x", undefined, ago(5)], NOW), 0);
   assert.match(manualProspectingWaitMessage(17), /17 s/);
 });
+
+test("10 na ultima hora: a 11a espera ate a mais antiga da janela sair", async () => {
+  const { MANUAL_PROSPECTING_MAX_PER_HOUR, MANUAL_PROSPECTING_HOUR_MS, manualProspectingHourMessage } = await import("../lib/prospecting-manual-rate-core.mjs");
+  const times = Array.from({ length: 10 }, (_, index) => ago(120 + index * 300));
+  const wait = manualProspectingWaitSeconds(times, NOW, { max: MANUAL_PROSPECTING_MAX_PER_HOUR, windowMs: MANUAL_PROSPECTING_HOUR_MS });
+  assert.equal(wait, 3600 - 120 - 9 * 300);
+  assert.equal(manualProspectingWaitSeconds(times.slice(1), NOW, { max: 10, windowMs: MANUAL_PROSPECTING_HOUR_MS }), 0);
+  assert.match(manualProspectingHourMessage(wait), /\b10 prospec/);
+});
