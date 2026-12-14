@@ -262,3 +262,14 @@ app.listen(port, () => {
 // sai. SIGTERM duplo não reexecuta nada.
 process.on("SIGTERM", () => { runtime.shutdown("SIGTERM"); });
 process.on("SIGINT", () => { runtime.shutdown("SIGINT"); });
+
+// 2026-12-14: o Baileys 6.7.24 lança "bad-request" sem tratamento (sendRetryRequest -> assertSessions) quando o WhatsApp recusa um
+// pedido interno de reenvio. Em Node 24 isso derrubava o serviço INTEIRO (todos os corretores desconectavam, 3x na manhã de 14/12).
+// Agora só registra e segue; erro que NÃO é do Baileys (Boom) continua encerrando o processo, como antes.
+process.on("unhandledRejection", (reason) => {
+  console.error("[unhandledRejection] ignorado para não derrubar o serviço:", reason?.message || reason);
+});
+process.on("uncaughtException", (error) => {
+  console.error("[uncaughtException]", error?.message || error);
+  if (!error?.isBoom) process.exit(1);
+});
