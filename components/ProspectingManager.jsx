@@ -145,6 +145,22 @@ export default function ProspectingManager({
     finally { setBusy(""); }
   }
 
+  // Prospecção manual 1 a 1 (2026-12-14): reserva o contato e abre o WhatsApp do próprio corretor. Nada automático.
+  // O servidor recusa a 3ª prospecção em menos de 1 minuto (anti-banimento).
+  async function startManual(contact) {
+    setBusy(contact.id);
+    const popup = window.open("", "_blank");
+    try {
+      const response = await fetch(`/api/prospecting/${contact.id}?modo=manual`, { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Não foi possível iniciar a prospecção.");
+      setQueuedIds((current) => current.includes(contact.id) ? current : [...current, contact.id]);
+      if (data.whatsappUrl) { if (popup) popup.location.href = data.whatsappUrl; else window.location.href = data.whatsappUrl; }
+      else if (popup) popup.close();
+    } catch (error) { if (popup) popup.close(); alert(error.message); }
+    finally { setBusy(""); }
+  }
+
   async function edit(contact) {
     const name = prompt("Nome", contact.name);
     if (name === null) return;
@@ -191,7 +207,7 @@ export default function ProspectingManager({
   return (
     <section className="container-page space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="sr-only">Prospecção</h2><p className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-accent-text">{label}</p>{!readOnly && dispatchStatus ? <p className="mt-2 flex flex-wrap items-center gap-2 text-sm font-bold text-muted">{dispatchLocked ? <span className="inline-flex items-center gap-1.5 text-navy"><Lock aria-hidden="true" className="h-4 w-4 text-brand" />{dispatchStatus.message}</span> : null}{dispatchStatus.automaticDispatch === "unavailable_restricted" ? <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800"><Unlock aria-hidden="true" className="h-3.5 w-3.5" />Prospecção manual liberada</span> : <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-black text-navy" title="Clientes adicionados ao disparo neste ciclo">{dispatchStatus.count}/{dispatchStatus.limit}</span>}</p> : null}</div>
+        <div><h2 className="sr-only">Prospecção</h2><p className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-accent-text">{label}</p>{false && !readOnly && dispatchStatus ? <p className="mt-2 flex flex-wrap items-center gap-2 text-sm font-bold text-muted">{dispatchLocked ? <span className="inline-flex items-center gap-1.5 text-navy"><Lock aria-hidden="true" className="h-4 w-4 text-brand" />{dispatchStatus.message}</span> : null}{dispatchStatus.automaticDispatch === "unavailable_restricted" ? <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800"><Unlock aria-hidden="true" className="h-3.5 w-3.5" />Prospecção manual liberada</span> : <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-black text-navy" title="Clientes adicionados ao disparo neste ciclo">{dispatchStatus.count}/{dispatchStatus.limit}</span>}</p> : null}</div>
         {canImport ? <label className="premium-button-primary cursor-pointer"><Upload className="h-4 w-4" /> Importar Excel<input className="hidden" type="file" accept=".xlsx" onChange={loadExcel} disabled={busy === "import"} /></label> : null}
       </div>
       {importDraft ? (
@@ -224,10 +240,8 @@ export default function ProspectingManager({
               <div className="flex min-w-0 items-start gap-3">{canBulkManage ? <input aria-label={`Selecionar ${contact.name}`} checked={selectedIds.includes(contact.id)} className="mt-1 h-5 w-5 shrink-0 accent-brand" onChange={() => toggleContact(contact.id)} type="checkbox" /> : null}<div><h3 className="text-xl font-black text-navy">{contact.name}</h3><p className="mt-1 font-bold text-muted">{formatBrazilianPhone(contact.phone)}</p><p className={`mt-2 text-sm font-black ${blocked ? "text-red-700" : "text-emerald-700"}`}>{statusLabel}</p>{contact.status === "recent_attempt" ? <p className="text-sm font-bold text-muted">{isColdListLock(contact.availableAfter) ? "Lista fria: cliente arquivado, não volta à fila" : `Disponível novamente em ${formatDate(contact.availableAfter)}`}</p> : null}{canManage && contact.registrationId ? <select className="mt-3 h-9 rounded-xl border border-line bg-white px-3 text-sm font-bold text-navy" value={contact.assignedUserId} onChange={(event) => mutate(contact.id, "PATCH", { assignedUserId: event.target.value })}><option value="">Sem responsável</option>{users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select> : null}</div></div>
               <div className="flex flex-wrap gap-2">
                 {!readOnly && !whatsappBlocked ? (queuedIds.includes(contact.id)
-                  ? <button className="premium-button-secondary" disabled type="button"><Check className="h-4 w-4" /> Na fila</button>
-                  : dispatchLocked
-                    ? <button className="premium-button-secondary" disabled title={dispatchStatus?.message || "Carregando…"} type="button"><Lock className="h-4 w-4" /> Disparar</button>
-                    : <button className="premium-button-secondary" disabled={blocked || busy === contact.id} onClick={() => dispatch(contact)} type="button"><Send className="h-4 w-4" /> Disparar</button>) : null}
+                  ? <button className="premium-button-secondary" disabled type="button"><Check className="h-4 w-4" /> Iniciado</button>
+                  : <button className="premium-button-secondary" disabled={blocked || busy === contact.id} onClick={() => startManual(contact)} title="Abre o seu WhatsApp para você chamar o cliente. Máximo de 2 por minuto." type="button"><Send className="h-4 w-4" /> WhatsApp</button>) : null}
                 {canManage ? <><button className="icon-button" title="Histórico" onClick={() => showHistory(contact)}><History className="h-4 w-4" /></button><button className="icon-button" title="Editar" onClick={() => edit(contact)}><Pencil className="h-4 w-4" /></button>{["recent_attempt", "do_not_contact"].includes(contact.status) ? <button className="icon-button" title="Retirar bloqueio" onClick={() => unblock(contact)}><RotateCcw className="h-4 w-4" /></button> : null}<button className="icon-button text-red-600" title="Excluir" onClick={() => remove(contact)}><Trash2 className="h-4 w-4" /></button></> : null}
               </div>
             </div>
